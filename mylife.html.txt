@@ -1,0 +1,321 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Günlük Görev Ajandam</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;padding:20px;
+  font-family:Arial,sans-serif;
+  background:#f1f5f9;color:#1e293b
+}
+.container{max-width:750px;margin:auto}
+h1{margin-bottom:5px}
+.subtitle{color:#64748b;margin-bottom:25px}
+.card{
+  background:white;padding:20px;
+  border-radius:14px;margin-bottom:18px;
+  box-shadow:0 3px 12px #0000000b
+}
+.stats{
+  display:grid;grid-template-columns:repeat(3,1fr);
+  gap:10px;margin:15px 0
+}
+.stat{background:#f1f5f9;padding:15px;border-radius:10px}
+.stat strong{font-size:25px;display:block}
+input,select{
+  width:100%;padding:12px;margin:6px 0 12px;
+  border:1px solid #cbd5e1;border-radius:8px;
+  font-size:15px
+}
+button{
+  padding:11px 15px;border:0;border-radius:8px;
+  cursor:pointer;font-size:14px
+}
+.primary{background:#2563eb;color:white;width:100%;font-weight:bold}
+.progress{height:10px;background:#e2e8f0;border-radius:20px;overflow:hidden}
+.progress-bar{height:100%;width:0;background:#16a34a;transition:.3s}
+.task{
+  display:flex;align-items:center;gap:10px;
+  padding:13px;margin:10px 0;
+  border:1px solid #e2e8f0;border-radius:10px;
+  background:white
+}
+.task input{width:19px;margin:0}
+.task-info{flex:1;min-width:0}
+.task-info strong{overflow-wrap:anywhere}
+.task small{display:block;color:#64748b;margin-top:5px}
+.task.done strong{text-decoration:line-through;color:#94a3b8}
+.delete{background:#fee2e2;color:#b91c1c}
+.filters{display:flex;gap:8px;flex-wrap:wrap}
+.filters button{background:#e2e8f0}
+.filters button.active{background:#2563eb;color:white}
+.badge{font-size:11px;padding:4px 7px;border-radius:20px;background:#f1f5f9}
+.empty{text-align:center;color:#94a3b8;padding:25px}
+@media(max-width:480px){
+ body{padding:12px}
+ .card{padding:15px}
+ .stats{gap:6px}
+ .stat{padding:10px}
+ .stat strong{font-size:21px}
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+<h1>📅 Günlük Ajandam</h1>
+<p class="subtitle">Görevlerini planla, zamanını yönet, hedeflerine ulaş.</p>
+</header>
+
+<section class="card">
+<h3>📆 Günlük Özet</h3>
+<label>Tarih seç</label>
+<input type="date" id="date">
+
+<div class="stats">
+<div class="stat">
+<strong id="total">0</strong>
+<small>Toplam görev</small>
+</div>
+<div class="stat">
+<strong id="completed">0</strong>
+<small>Tamamlanan</small>
+</div>
+<div class="stat">
+<strong id="remaining">0</strong>
+<small>Kalan</small>
+</div>
+</div>
+
+<div style="display:flex;justify-content:space-between;margin-bottom:8px">
+<strong>Günlük ilerleme</strong>
+<strong id="percent">%0</strong>
+</div>
+<div class="progress">
+<div class="progress-bar" id="progress"></div>
+</div>
+</section>
+
+<section class="card">
+<h3>➕ Yeni Görev Ekle</h3>
+
+<label>Görev adı</label>
+<input id="taskName" placeholder="Örn: Proje raporunu hazırla">
+
+<label>Görev saati</label>
+<input type="time" id="taskTime" value="09:00">
+
+<label>Öncelik</label>
+<select id="priority">
+<option value="Yüksek">🔴 Yüksek</option>
+<option value="Orta" selected>🟡 Orta</option>
+<option value="Düşük">🟢 Düşük</option>
+</select>
+
+<label>Kategori</label>
+<select id="category">
+<option>İş</option>
+<option>Kişisel</option>
+<option>Toplantı</option>
+<option>Sağlık</option>
+<option>Alışveriş</option>
+<option>Diğer</option>
+</select>
+
+<button class="primary" onclick="addTask()">+ Görev Ekle</button>
+<p id="error" style="color:red"></p>
+</section>
+
+<section class="card">
+<h3>📋 Görev Listem</h3>
+<div class="filters">
+<button class="active" onclick="setFilter('all',this)">Tümü</button>
+<button onclick="setFilter('open',this)">Bekleyenler</button>
+<button onclick="setFilter('done',this)">Tamamlananlar</button>
+</div>
+<div id="taskList"></div>
+</section>
+
+<section class="card">
+<h3>💡 Günün Motivasyonu</h3>
+<p id="quote">Büyük başarılar, küçük ama düzenli adımlarla gelir.</p>
+<button onclick="newQuote()">Yeni motivasyon göster ↗</button>
+</section>
+
+<section style="text-align:center;margin:20px">
+<button onclick="clearCompleted()" class="delete">Tamamlanan Görevleri Temizle</button>
+</section>
+
+</div>
+
+<script>
+const dateInput=document.getElementById("date");
+const taskList=document.getElementById("taskList");
+
+let tasks={};
+let filter="all";
+
+try{
+tasks=JSON.parse(localStorage.getItem("agendaTasks"))||{};
+}catch(e){tasks={};}
+
+function today(){
+const d=new Date();
+return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+
+dateInput.value=today();
+
+function getTasks(){
+const date=dateInput.value;
+if(!tasks[date])tasks[date]=[];
+return tasks[date];
+}
+
+function save(){
+localStorage.setItem("agendaTasks",JSON.stringify(tasks));
+}
+
+function addTask(){
+const name=document.getElementById("taskName").value.trim();
+const time=document.getElementById("taskTime").value;
+const priority=document.getElementById("priority").value;
+const category=document.getElementById("category").value;
+const error=document.getElementById("error");
+
+if(!name){
+error.textContent="Lütfen görev adını gir.";
+return;
+}
+
+error.textContent="";
+
+getTasks().push({
+id:Date.now()+Math.random(),
+name,time,priority,category,done:false
+});
+
+document.getElementById("taskName").value="";
+save();
+render();
+}
+
+function toggleTask(id){
+const task=getTasks().find(t=>t.id==id);
+if(task){
+task.done=!task.done;
+save();
+render();
+}
+}
+
+function deleteTask(id){
+tasks[dateInput.value]=getTasks().filter(t=>t.id!=id);
+save();
+render();
+}
+
+function setFilter(value,button){
+filter=value;
+document.querySelectorAll(".filters button").forEach(b=>b.classList.remove("active"));
+button.classList.add("active");
+render();
+}
+
+function clearCompleted(){
+if(!getTasks().some(t=>t.done))return;
+if(confirm("Tamamlanan görevler silinsin mi?")){
+tasks[dateInput.value]=getTasks().filter(t=>!t.done);
+save();
+render();
+}
+}
+
+function render(){
+const all=getTasks();
+const completed=all.filter(t=>t.done).length;
+const remaining=all.length-completed;
+const percent=all.length?Math.round(completed/all.length*100):0;
+
+document.getElementById("total").textContent=all.length;
+document.getElementById("completed").textContent=completed;
+document.getElementById("remaining").textContent=remaining;
+document.getElementById("percent").textContent="%"+percent;
+document.getElementById("progress").style.width=percent+"%";
+
+let visible=all.filter(t=>{
+if(filter==="done")return t.done;
+if(filter==="open")return !t.done;
+return true;
+});
+
+visible.sort((a,b)=>(a.time||"").localeCompare(b.time||""));
+
+if(!visible.length){
+taskList.innerHTML='<div class="empty">Henüz gösterilecek görev yok. ✨</div>';
+return;
+}
+
+taskList.innerHTML="";
+
+visible.forEach(task=>{
+const div=document.createElement("div");
+div.className="task"+(task.done?" done":"");
+
+const checkbox=document.createElement("input");
+checkbox.type="checkbox";
+checkbox.checked=task.done;
+checkbox.addEventListener("change",()=>toggleTask(task.id));
+
+const info=document.createElement("div");
+info.className="task-info";
+
+const name=document.createElement("strong");
+name.textContent=task.name;
+
+const details=document.createElement("small");
+details.textContent=
+"🕒 "+(task.time||"Saat belirtilmedi")+
+" | "+task.category+
+" | "+task.priority;
+
+info.append(name,details);
+
+const del=document.createElement("button");
+del.className="delete";
+del.textContent="Sil";
+del.addEventListener("click",()=>deleteTask(task.id));
+
+div.append(checkbox,info,del);
+taskList.appendChild(div);
+});
+}
+
+dateInput.addEventListener("change",render);
+
+document.getElementById("taskName").addEventListener("keydown",e=>{
+if(e.key==="Enter")addTask();
+});
+
+function newQuote(){
+const quotes=[
+"Bugün yaptığın küçük bir iş, yarının büyük başarısıdır.",
+"Planla, başla, tamamla!",
+"Mükemmel olmak zorunda değil, başlamak zorundasın.",
+"Zamanını yönet, hedeflerine yaklaş.",
+"Her tamamlanan görev yeni bir motivasyondur.",
+"Başarı, her gün tekrarlanan küçük çabaların toplamıdır."
+];
+document.getElementById("quote").textContent=
+quotes[Math.floor(Math.random()*quotes.length)];
+}
+
+render();
+</script>
+</body>
+</html>
